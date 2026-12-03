@@ -11,10 +11,6 @@ data:
       path    = "/openbao/data"
       node_id = "openbao-0"
     }
-    seal "static" {
-      current_key_id = "homelab-key-1"
-      current_key    = "file:///openbao/unseal/unseal.key"
-    }
     listener "tcp" {
       address     = "0.0.0.0:8200"
       tls_disable = 1
@@ -87,9 +83,6 @@ spec:
               mountPath: /openbao/data
             - name: config
               mountPath: /openbao/config
-            - name: unseal
-              mountPath: /openbao/unseal
-              readOnly: true
           resources:
             requests:
               cpu: 50m
@@ -101,9 +94,6 @@ spec:
         - name: config
           configMap:
             name: openbao-config
-        - name: unseal
-          secret:
-            secretName: openbao-unseal-key
   volumeClaimTemplates:
     - metadata:
         name: data

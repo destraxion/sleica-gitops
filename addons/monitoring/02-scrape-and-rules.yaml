@@ -1,0 +1,97 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-rules
+  namespace: monitoring
+data:
+  scrape.yml: |
+    global:
+      scrape_interval: 30s
+    scrape_configs:
+      - job_name: kubernetes-nodes
+        scheme: https
+        tls_config:
+          insecure_skip_verify: true
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics
+      - job_name: kubernetes-nodes-cadvisor
+        scheme: https
+        tls_config:
+          insecure_skip_verify: true
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
+      - job_name: kubernetes-pods
+        kubernetes_sd_configs:
+          - role: pod
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: true
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+      - job_name: kube-state-metrics
+        static_configs:
+          - targets: ["kube-state-metrics.monitoring.svc.cluster.local:8080"]
+  alerts.yml: |
+    groups:
+      - name: pod-alerts
+        rules:
+          - alert: HighContainerMemory
+            expr: sum by (namespace, pod) (container_memory_working_set_bytes{namespace!="kube-system", container!="", container!="POD"}) > 536870912
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High Memory: {{ $labels.namespace }}/{{ $labels.pod }}"
+              description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is using > 512MiB RAM for 5m."
+          - alert: ControlPlaneHighMemory
+            expr: sum by (namespace, pod) (container_memory_working_set_bytes{namespace="kube-system", container!="", container!="POD"}) > 1610612736
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Control Plane High Memory: {{ $labels.pod }}"
+              description: "System pod {{ $labels.pod }} is using > 1.5GiB RAM for 5m."
+          - alert: HighPodCPU
+            expr: sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[2m])) > 0.8
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High CPU: {{ $labels.namespace }}/{{ $labels.pod }}"
+              description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} is using > 0.8 cores for 5m."
+          - alert: PodCrashLooping
+            expr: increase(kube_pod_container_status_restarts_total[10m]) > 2
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "CrashLoop: {{ $labels.namespace }}/{{ $labels.pod }}"
+              description: "Container {{ $labels.container }} in {{ $labels.namespace }}/{{ $labels.pod }} restarted {{ printf \"%.0f\" $value }} times in 10m."
