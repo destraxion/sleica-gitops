@@ -1,0 +1,47 @@
+mode: deployment
+replicaCount: 1
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+resources:
+  limits:
+    cpu: 350m
+    memory: 512Mi
+  requests:
+    cpu: 50m
+    memory: 128Mi
+
+presets:
+  clusterMetrics:
+    enabled: true
+
+config:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+
+  processors:
+    memory_limiter:
+      check_interval: 1s
+      limit_mib: 200
+    batch:
+      send_batch_size: 1024
+      timeout: 5s
+
+  exporters:
+    prometheusremotewrite:
+      endpoint: "http://vmsingle.monitoring.svc.cluster.local:8428/api/v1/write"
+      resource_to_telemetry_conversion:
+        enabled: true
+
+  service:
+    pipelines:
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [prometheusremotewrite]
