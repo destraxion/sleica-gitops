@@ -5,7 +5,6 @@ metadata:
   namespace: openbao
 data:
   config.hcl: |
-    disable_mlock = true
     storage "raft" {
       path    = "/openbao/data"
       node_id = "openbao-kms-0"
@@ -74,7 +73,7 @@ spec:
         runAsGroup: 1000
       containers:
         - name: openbao-kms
-          image: quay.io/openbao/openbao:2.2.0
+          image: quay.io/openbao/openbao:2.4.1
           command: ["bao", "server", "-config=/openbao/config/config.hcl"]
           env:
             - name: BAO_STATIC_SEAL_KEY
