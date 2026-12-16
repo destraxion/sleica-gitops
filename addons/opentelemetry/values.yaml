@@ -1,4 +1,5 @@
-mode: daemonset
+mode: deployment
+replicaCount: 1
 
 image:
   repository: otel/opentelemetry-collector-contrib
@@ -14,8 +15,13 @@ resources:
 presets:
   clusterMetrics:
     enabled: true
-  kubeletMetrics:
-    enabled: true
+
+clusterRole:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: ["nodes", "nodes/proxy", "nodes/metrics", "services", "endpoints", "pods"]
+      verbs: ["get", "list", "watch"]
 
 config:
   receivers:
@@ -25,15 +31,24 @@ config:
           endpoint: 0.0.0.0:4317
         http:
           endpoint: 0.0.0.0:4318
-    kubeletstats:
-      collection_interval: 15s
-      auth_type: "serviceAccount"
-      endpoint: "https://${env:K8S_NODE_NAME}:10250"
-      insecure_skip_verify: true
-      metric_groups:
-        - node
-        - pod
-        - container
+    prometheus:
+      config:
+        scrape_configs:
+          - job_name: kubernetes-nodes-cadvisor
+            scrape_interval: 15s
+            scheme: https
+            tls_config:
+              insecure_skip_verify: true
+            bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+            kubernetes_sd_configs:
+              - role: node
+            relabel_configs:
+              - target_label: __address__
+                replacement: kubernetes.default.svc:443
+              - source_labels: [__meta_kubernetes_node_name]
+                regex: (.+)
+                target_label: __metrics_path__
+                replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
 
   processors:
     memory_limiter:
@@ -52,6 +67,6 @@ config:
   service:
     pipelines:
       metrics:
-        receivers: [otlp, kubeletstats]
+        receivers: [otlp, prometheus]
         processors: [memory_limiter, batch]
         exporters: [prometheusremotewrite]
