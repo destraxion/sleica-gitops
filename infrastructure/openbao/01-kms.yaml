@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openbao-kms-config
+  namespace: openbao
+data:
+  config.hcl: |
+    disable_mlock = true
+    storage "raft" {
+      path    = "/openbao/data"
+      node_id = "openbao-kms-0"
+    }
+    listener "tcp" {
+      address     = "0.0.0.0:8200"
+      tls_disable = 1
+    }
+    seal "static" {
+      current_key_id = "kms-key-1"
+      current_key    = "env://BAO_STATIC_SEAL_KEY"
+    }
+    api_addr     = "http://openbao-kms.openbao.svc.cluster.local:8200"
+    cluster_addr = "https://openbao-kms-0.openbao-kms-internal:8201"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openbao-kms-internal
+  namespace: openbao
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: openbao-kms
+  ports:
+    - name: http
+      port: 8200
+    - name: cluster
+      port: 8201
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openbao-kms
+  namespace: openbao
+spec:
+  selector:
+    app: openbao-kms
+  ports:
+    - name: http
+      port: 8200
+      targetPort: 8200
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openbao-kms
+  namespace: openbao
+spec:
+  serviceName: openbao-kms-internal
+  replicas: 1
+  selector:
+    matchLabels:
+      app: openbao-kms
+  template:
+    metadata:
+      labels:
+        app: openbao-kms
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: k8s-worker2
+      securityContext:
+        fsGroup: 1000
+        runAsUser: 100
+        runAsGroup: 1000
+      containers:
+        - name: openbao-kms
+          image: quay.io/openbao/openbao:2.2.0
+          command: ["bao", "server", "-config=/openbao/config/config.hcl"]
+          env:
+            - name: BAO_STATIC_SEAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: openbao-kms-seal-key
+                  key: seal-key
+          ports:
+            - containerPort: 8200
+              name: http
+            - containerPort: 8201
+              name: cluster
+          volumeMounts:
+            - name: data
+              mountPath: /openbao/data
+            - name: config
+              mountPath: /openbao/config
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 192Mi
+      volumes:
+        - name: config
+          configMap:
+            name: openbao-kms-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 512Mi

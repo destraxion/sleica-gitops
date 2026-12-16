@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: terminus-blog
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/destraxion/sleica-gitops.git
+    targetRevision: main
+    path: apps/terminus-blog
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: terminus
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false

@@ -15,6 +15,13 @@ data:
       address     = "0.0.0.0:8200"
       tls_disable = 1
     }
+    seal "transit" {
+      address         = "http://openbao-kms.openbao.svc.cluster.local:8200"
+      disable_renewal = "false"
+      key_name        = "autounseal"
+      mount_path      = "transit/"
+      tls_skip_verify = "true"
+    }
     api_addr = "http://openbao.openbao.svc.cluster.local:8200"
     cluster_addr = "https://openbao-0.openbao-internal:8201"
 ---
@@ -73,6 +80,12 @@ spec:
         - name: openbao
           image: quay.io/openbao/openbao:2.2.0
           command: ["bao", "server", "-config=/openbao/config/config.hcl"]
+          env:
+            - name: VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: openbao-transit-token
+                  key: token
           ports:
             - containerPort: 8200
               name: http
