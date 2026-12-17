@@ -97,7 +97,7 @@ spec:
       serviceAccountName: otel-logs-agent
       containers:
         - name: otel-logs-agent
-          image: otel/opentelemetry-collector-contrib:0.115.0
+          image: otel/opentelemetry-collector-contrib:0.115.1
           args: ["--config=/conf/config.yaml"]
           resources:
             requests:
