@@ -53,6 +53,8 @@ spec:
                 secretKeyRef:
                   name: monitoring-secrets
                   key: grafana-admin-password
+            - name: GF_INSTALL_PLUGINS
+              value: "victoriametrics-logs-datasource"
             - name: GF_ANALYTICS_REPORTING_ENABLED
               value: "false"
             - name: GF_ANALYTICS_CHECK_FOR_UPDATES
