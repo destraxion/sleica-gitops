@@ -1,0 +1,123 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-logs-agent
+  namespace: monitoring
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: otel-logs-agent
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "namespaces", "nodes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: otel-logs-agent
+subjects:
+  - kind: ServiceAccount
+    name: otel-logs-agent
+    namespace: monitoring
+roleRef:
+  kind: ClusterRole
+  name: otel-logs-agent
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-logs-agent-config
+  namespace: monitoring
+data:
+  config.yaml: |
+    receivers:
+      filelog:
+        include:
+          - /var/log/pods/terminus_*/*/*.log
+          - /var/log/pods/ingress-nginx_*/*/*.log
+        include_file_path: true
+        include_file_name: false
+        operators:
+          - type: container
+            id: container-parser
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 96
+      k8sattributes:
+        auth_type: serviceAccount
+        passthrough: false
+        extract:
+          metadata:
+            - k8s.pod.name
+            - k8s.namespace.name
+            - k8s.container.name
+            - k8s.node.name
+        pod_association:
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.ip
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.uid
+      batch:
+        send_batch_size: 512
+        timeout: 5s
+    exporters:
+      otlphttp/victorialogs:
+        endpoint: "http://victorialogs.monitoring.svc.cluster.local:9428/insert/opentelemetry"
+        tls:
+          insecure: true
+    service:
+      pipelines:
+        logs:
+          receivers: [filelog]
+          processors: [memory_limiter, k8sattributes, batch]
+          exporters: [otlphttp/victorialogs]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: otel-logs-agent
+  namespace: monitoring
+  labels:
+    app: otel-logs-agent
+spec:
+  selector:
+    matchLabels:
+      app: otel-logs-agent
+  template:
+    metadata:
+      labels:
+        app: otel-logs-agent
+    spec:
+      serviceAccountName: otel-logs-agent
+      containers:
+        - name: otel-logs-agent
+          image: otel/opentelemetry-collector-contrib:0.115.0
+          args: ["--config=/conf/config.yaml"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 150m
+              memory: 128Mi
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+            - name: varlogpods
+              mountPath: /var/log/pods
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: otel-logs-agent-config
+        - name: varlogpods
+          hostPath:
+            path: /var/log/pods
