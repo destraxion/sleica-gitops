@@ -57,6 +57,8 @@ spec:
               value: "victoriametrics-logs-datasource"
             - name: GF_DATABASE_WAL
               value: "true"
+            - name: GF_PLUGINS_DISABLE_PLUGINS
+              value: "grafana-exploretraces-app,grafana-lokiexplore-app,grafana-metricsdrilldown-app,grafana-pyroscope-app"
             - name: GF_ANALYTICS_REPORTING_ENABLED
               value: "false"
             - name: GF_ANALYTICS_CHECK_FOR_UPDATES
@@ -68,10 +70,10 @@ spec:
               mountPath: /var/lib/grafana
           resources:
             requests:
-              cpu: 100m
-              memory: 192Mi
+              cpu: 250m
+              memory: 256Mi
             limits:
-              cpu: 1000m
+              cpu: 2000m
               memory: 1024Mi
       volumes:
         - name: datasources
