@@ -45,7 +45,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontend
-          image: ghcr.io/destraxion/terminus-frontend:sha-5e90796
+          image: ghcr.io/destraxion/terminus-frontend:sha-a060af9
           ports:
             - containerPort: 8080
               name: http
