@@ -57,7 +57,9 @@ spec:
             - name: JWT_TTL
               value: "30m"
             - name: CORS_ORIGINS
-              value: "http://10.1.1.91"
+              value: "http://10.1.1.90"
+            - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+              value: "http://opentelemetry-collector.monitoring.svc.cluster.local:4318/v1/traces"
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
