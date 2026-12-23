@@ -7,8 +7,6 @@ spec:
   parentRefs:
     - name: main-gateway
       namespace: envoy-gateway-system
-  hostnames:
-    - "terminus.local"
   rules:
     - matches:
         - path:
